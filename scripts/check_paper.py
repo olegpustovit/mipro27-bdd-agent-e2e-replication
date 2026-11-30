@@ -138,10 +138,10 @@ def main():
         group = [c[m]["holm_p"] for c, m in tests if c["app"] == app and c["b"] == other and m in measures
                  and c[m]["a"] != c[m]["b"]]
         if kind == "min":
-            lowest = float(f"{min(group):.2g}")
-            check(f"Holm p {label} ({claim['text']}; lowest is {min(group):.4g})",
+            lowest = min(group)  # exact: the bound must hold without rounding
+            check(f"Holm p {label} ({claim['text']}; lowest is {lowest:.4g})",
                   f">= {claim['at_least']}", f">= {claim['at_least']}" if lowest >= float(claim["at_least"])
-                  else f"{lowest:.2g}")
+                  else f"{lowest:.4g}")
         else:
             low, high = claim["range"]
             check(f"Holm p {label} ({claim['text']})", [low, high],
