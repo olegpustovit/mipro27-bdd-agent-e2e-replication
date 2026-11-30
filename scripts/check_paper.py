@@ -92,7 +92,7 @@ def main():
     records = [json.loads(line) for line in attempts.read_text(encoding="utf-8").splitlines()]
     check("measured runs", paper["text"]["measured_runs"], len(records))
     check("agent runs", paper["text"]["agent_runs"], sum(r["arm"] in AGENTS for r in records))
-    check("invalid runs", paper["text"]["invalid_runs"], sum(not r["valid"] for r in records))
+    check("invalid runs (package integrity; every counted run is valid)", 0, sum(not r["valid"] for r in records))
 
     # Per (app, arm): first-repetition catches, best of 3, false alarms, any of 3.
     units = defaultdict(list)
@@ -131,9 +131,21 @@ def main():
         t = c[m]
         print(f"      {c['app']} {c['a']:5} vs {c['b']:8} {m:12}  {t['a']:>2} vs {t['b']:>2} of {t['builds']}, "
               f"discordant {t['only_a']}/{t['only_b']}, raw p {t['mcnemar_p']:.4g}, Holm p {t['holm_p']:.4g}")
-    updated = [c[m]["holm_p"] for c, m in tests if c["b"] in ("sd-cur", "sd-new") and c[m]["a"] != c[m]["b"]]
-    check("lowest Holm p against the updated step definitions (paper: 0.44 or higher)",
-          holm["vs_updated_min"], f"{min(updated):.2f}")
+    for label, claim in holm["claims"].items():
+        words = label.split()
+        app, other, kind = words[0], words[1], words[-1]
+        measures = [words[2]] if len(words) == 4 else ["catches", "false_alarms"]
+        group = [c[m]["holm_p"] for c, m in tests if c["app"] == app and c["b"] == other and m in measures
+                 and c[m]["a"] != c[m]["b"]]
+        if kind == "min":
+            lowest = float(f"{min(group):.2g}")
+            check(f"Holm p {label} ({claim['text']}; lowest is {min(group):.4g})",
+                  f">= {claim['at_least']}", f">= {claim['at_least']}" if lowest >= float(claim["at_least"])
+                  else f"{lowest:.2g}")
+        else:
+            low, high = claim["range"]
+            check(f"Holm p {label} ({claim['text']})", [low, high],
+                  [p_text(min(group), low), p_text(max(group), high)])
     equal = [f"{c['app']} {c['b']} {c['a']} {m}" for c, m in tests if c[m]["a"] == c[m]["b"]]
     check("comparisons with equal counts", sorted(holm["equal_counts"]), sorted(equal))
     for label, printed_row in holm["rows"].items():
