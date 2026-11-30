@@ -21,6 +21,7 @@ Prints PASS or FAIL per item and exits with status 1 on any FAIL. Offline, stand
 """
 from collections import defaultdict
 import json
+import re
 from math import sqrt
 from pathlib import Path
 import subprocess
@@ -178,6 +179,16 @@ def main():
             actual.append(f"{ratio:.2f}")
         for column, expected, value in zip(paper["cost_table"]["columns"], printed, actual):
             check(f"cost change {label.replace('v', '').replace(' ', ', attempt ')} {column}", expected, value)
+
+    log = (PLAN / "p5-sessions.log").read_text(encoding="utf-8")
+    used = {f"v{change}": int(session) for change, session in
+            re.findall(r"P5 change-(\d) FIRST PASS: session (\d)", log)}
+    expected_used = {k: v for k, v in paper["cost_table"]["used_attempts"].items() if k != "note"}
+    check("update attempt the runs use (first to pass, bench/plan/p5-sessions.log)", expected_used, used)
+    example = updates["v1 2"]
+    check("worked example: change 1, attempt 2", paper["text"]["cost_example_change_1_attempt_2"],
+          [f"{example['tokens'] / 1e6:.2f}", f"{example['minutes']:.1f}"]
+          + [f"{example['tokens'] / suite[('v1', arm)]['tokens']:.2f}" for arm in AGENTS])
 
     print("\n== 5. Numbers quoted in the text")
     text = paper["text"]
