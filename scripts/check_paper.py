@@ -244,6 +244,29 @@ def main():
                       and "missed" in c["outcomes"])
     check("payment bug builds that any setup passed", 0, missed_pass)
 
+    print("\n== 6. Abstract")
+    abstract = paper["abstract"]
+    claim = lambda key: (f"abstract: {abstract[key]['text']}", abstract[key]["value"])
+    caught = [c["catches"]["a"] for c in comparisons["comparisons"] if c["app"] == "pay" and c["b"] == "sd-cur"]
+    total = {c["catches"]["builds"] for c in comparisons["comparisons"] if c["app"] == "pay" and c["b"] == "sd-cur"}
+    check(*claim("pay_agents_caught"), [str(min(caught)), str(max(caught)), "/".join(map(str, sorted(total)))])
+    check(*claim("pay_agents_vs_updated_significant"),
+          [c["a"] for c in comparisons["comparisons"] if c["app"] == "pay" and c["b"] == "sd-cur"
+           and c["catches"]["holm_p"] < 0.05])
+    gaps = {}
+    for app, stale in (("pay", "sd-stale"), ("mdl", "sd-old")):
+        rows = [c["false_alarms"] for c in comparisons["comparisons"] if c["app"] == app and c["b"] == stale]
+        gaps[app] = [rows[0]["b"], rows[0]["builds"], min(r["a"] for r in rows), max(r["a"] for r in rows)]
+    check(*claim("outdated_more_false_alarms_than_agents"), gaps)
+    check(*claim("false_alarms_significant_vs_outdated"),
+          {app: sorted(c["a"] for c in comparisons["comparisons"] if c["app"] == app and c["b"] == stale
+                       and c["false_alarms"]["holm_p"] < 0.05) for app, stale in (("pay", "sd-stale"), ("mdl", "sd-old"))})
+    check(*claim("mdl_catches_significant_vs_outdated"),
+          sorted(c["a"] for c in comparisons["comparisons"] if c["app"] == "mdl" and c["b"] == "sd-old"
+                 and c["catches"]["holm_p"] < 0.05))
+    check(*claim("mdl_frontier"), [row("mdl", "sol", ["caught"])[0].split()[0], row("mdl", "sol", ["false_alarms"])[0].split()[0]])
+    check(*claim("update_in_suite_runs"), [f"{min(ratios):.1f}", f"{max(ratios):.1f}"])
+
     print(f"\n{'ALL PASS' if not failures else f'{len(failures)} FAIL'}")
     sys.exit(1 if failures else 0)
 
