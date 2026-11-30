@@ -1,10 +1,86 @@
-# Reproducing the exploratory campaigns
+# Reproducing the study
+
+Section A covers the study the paper reports (`bench/`). Section B covers the earlier campaigns of 1-18 Nov 2026 and
+the November follow-up streams, which the paper does not use; it is kept unchanged from earlier releases except for
+its heading levels.
+
+## A. The paper's study (`bench/`)
+
+All results are `exploratory-owner-directed` (see `AGENTS.md`). The analysis is the plan in force (`plan-3`) with
+the analysis amendment of 28 Nov 2026 (`bench/plan/analysis-amendment.md`).
+
+### A1. Check the paper's numbers (offline, a few seconds)
+
+Requires [uv](https://docs.astral.sh/uv/); Python standard library only.
+
+```sh
+uv run scripts/check_paper.py
+```
+
+It re-runs the frozen scoring code on `bench/ledger/`:
+
+```sh
+uv run bench/scoring/report.py --plan bench/plan/plan.json --ledger bench/ledger \
+  --metadata bench/plan/scoring-metadata.json      # = bench/plan/results.json
+uv run bench/scoring/compare.py --plan bench/plan/plan.json --ledger bench/ledger   # = bench/plan/comparisons.json
+```
+
+Both commands verify the ledger's hash chain (head `546e0433f873...`) and the SHA-256 of every raw run file listed in
+the ledger, and fail on any difference. The check then compares the fresh output with the stored JSON files and
+every table value, p value and quoted number with the values the paper prints (`bench/plan/paper-values.json`). It
+prints PASS or FAIL per item and exits with status 1 on any FAIL. The output for this release is
+`results/check-paper.txt`.
+
+Step-definition update costs (Table V) come from the Claude Code session records of the six update attempts. Those
+transcripts are not published; their token counts and durations are recorded in `bench/plan/scoring-metadata.json`
+with the transcript ID of each attempt.
+
+### A2. Re-run the measured runs (new measurements; live models)
+
+A rerun produces new runs. Agent outcomes will differ from the recorded ones; the coded runs should give the same
+results.
+
+Requirements: Linux with Docker, Node 24.22.1, uv, room for about 8 parallel workers (each run uses fresh
+containers), a Codex CLI login with access to the three models (`gpt-6-luna`, `gpt-5.6-terra`, `gpt-6.2-sol`), and a
+Moodle checkout for the Moodle images.
+
+1. Install the locked JavaScript dependencies: `npm ci`.
+2. Build the images and check them against the pins in `bench/env.lock.json`:
+   `bench/images/build.mjs all` and `make -C bench lock-check` (see `bench/images/README.md`; the payment images
+   fetch the Cypress Real World App at commit `0729f68ac220f7cda4ad09c5693dba11d7c532c6`; the Moodle images use a
+   Moodle checkout, `P2A_MOODLE_CACHE`). `lock-check` compares the local images with the pinned digests; a rebuilt
+   image may get a different digest, and a rerun should record the digests it used.
+3. Run the healthy-build gate and the bug checks: `make -C bench gate` (see `bench/runner/README-P6.md`).
+4. Check that the coded tests are stable: `uv run bench/runner/check-coded-stability` runs every coded cell five
+   times. Updated step definitions must pass every healthy build and fail every bug build at the targeted step.
+5. Run the plan into a new, empty ledger directory, never into `bench/ledger/`:
+
+   ```sh
+   mkdir -p /tmp/rerun/raw
+   bench/runner/run-item --filter app=pay --ledger-dir /tmp/rerun --workers 8 --seed 20261128
+   bench/runner/run-item --filter app=mdl --ledger-dir /tmp/rerun --workers 8 --seed 20261128
+   ```
+
+   `--list-order` prints the schedule without running. `--item ID` runs one run, for example
+   `--item pay.v2.bank-delete.bug.terra.r1`. The runner stops starting runs on a provider refusal, a failed gate,
+   low memory or low disk (`bench/runner/README-P3.md`). The Codex login is mounted read-only into each agent
+   container and is never written to the ledger; `uv run bench/tools/secret-scan /tmp/rerun` checks the output.
+6. Score the rerun with the same scripts: pass `--ledger /tmp/rerun` to `bench/scoring/report.py` and
+   `bench/scoring/compare.py` as in A1.
+
+The recorded runs used seed `20261128` (2,276 runs) or seed 0 (118 runs) and harness commits `f9f2186`, `d4e9c8f`, `9b01423` and `81ab939`; each ledger record names its seed and commit.
+
+## B. Earlier campaigns (not used by the paper)
+
+The rest of this file is the reproduction guide of releases up to v1.2.2. "The paper" in this section means the
+earlier manuscript versions that reported those campaigns.
+
 
 This repository holds everything needed to (1) recompute every reported number from the recorded
 data, and (2) re-run the four campaigns of 2026-11-01. Status of all results: `exploratory-owner-directed`,
 `gatePassExists: false`; the Research Foundry Evidence gate was STOP when they ran (see `AGENTS.md`).
 
-## 0. Recompute the paper's counts (Python, offline, about 10 s)
+### 0. Recompute the paper's counts (Python, offline, about 10 s)
 
 ```sh
 uv run scripts/reproduce_counts.py
@@ -21,7 +97,7 @@ healthy runs that did not pass by revision, and the social share of agents' v1 f
 The payment-app step-definition cost mean includes the two infrastructure-invalid runs (they started
 and exited 1 and count as failed runs in the outcomes), giving 1.48 minutes per 12-scenario suite.
 
-### Single set (v1.2.0)
+#### Single set (v1.2.0)
 
 Since v1.2.0 the paper's numbers come from the single set: streams B, D and E under
 `followups-2026-11/`, all post hoc, `exploratory-owner-directed`, `gatePassExists: false`. See
@@ -43,7 +119,7 @@ on a missing quantity, or on a value that cannot be computed. The scripts above
 (`reproduce_counts.py` and `scripts/counts/<part>.py`) check the earlier campaign, the runs of
 1-18 Nov, and are unchanged. The stream count scripts and their commands are listed per stream in `README.md`.
 
-## 1. Recompute the results (exact, offline, about 30 s)
+### 1. Recompute the results (exact, offline, about 30 s)
 
 Requires Node 24 (built-in zstd). No network, no models.
 
@@ -72,7 +148,7 @@ files and the pinned upstream app files. Verified 2026-11-15: at each commit abo
 Each adjudication is a separate LLM review, not code. Its exact prompt, model and full session are in
 `provenance/adjudication/` (see section 3).
 
-### Recompute the two-case rescue fact sheet
+#### Recompute the two-case rescue fact sheet
 
 In the replication package, `moodle-ledger/` contains the frozen Moodle measurement ledger,
 the referenced trace and step-definition update blobs, and the Cypress follow-up journals and grades under
@@ -109,7 +185,7 @@ Cypress agreement report as `results/judge-agreement-original-cypress.txt`. The
 regenerated agreement report includes the follow-ups and identifies missing grades. The fact sheet separates Cypress and Moodle
 units and includes Cypress follow-up grades only when all planned cells and grading are accounted for.
 
-## 2. Re-run a campaign (new measurements; outcomes will differ)
+### 2. Re-run a campaign (new measurements; outcomes will differ)
 
 LLM agents are not deterministic, and hosted models change or are retired. A re-run reproduces the
 procedure, not the exact verdicts. Every re-run must use a new campaign id and be reported as a new run.
@@ -155,7 +231,7 @@ The exact commands used on 2026-11-01 were to be collected in
 `provenance/orchestration/launch-and-patch-commands.log`. That file was not preserved and is not in
 this package; the launch scripts in `provenance/orchestration/` are the remaining record.
 
-## 3. Re-run the adjudication
+### 3. Re-run the adjudication
 
 The adjudicator was a fresh Codex session, `gpt-5.6-terra` at **high** reasoning effort, Codex CLI 0.159.3,
 started with:
@@ -172,7 +248,7 @@ file it wrote) is `<campaign>.codex-rollout.jsonl.zst`. In the sessions, the two
 identifiers in the session header are replaced by `<redacted>`. A new adjudication is a new judgment and must be
 reported beside, not instead of, the committed one.
 
-## 4. Known limits of this record
+### 4. Known limits of this record
 
 - The adjudicator ran without a sandbox (`--yolo`). Its instruction not to read other campaigns was not
   technically enforced. Its sessions show what it read.
@@ -188,7 +264,7 @@ reported beside, not instead of, the committed one.
 - `data/excluded/` is an excluded pre-campaign resume test. It is not study data.
 - Unmeasured: the cost of writing the step definitions in the first place.
 
-## 5. Local experiment console
+### 5. Local experiment console
 
 ```sh
 npm run console
@@ -256,7 +332,7 @@ trial-record emit. Maintenance elapsed includes setup, initial validation, agent
 cleanup and source restore, before maintenance-record emit. Phase sums omit between-phase and
 one-time bootstrap work and are not full campaign wall time or pure model inference latency.
 
-### Recompute the follow-up (matched) Cypress runtime comparison
+#### Recompute the follow-up (matched) Cypress runtime comparison
 
 The replication package preserves the 36-cell manifest and the four campaigns under
 `experiment-4/`. Each campaign contains its execution journal, trace records, and both
@@ -296,7 +372,7 @@ and their new grades alongside the original invalid records in the follow-up led
 Run `(cd clock-recovery && sha256sum --quiet -c SHA256SUMS)` to verify the recovery
 files. Its README identifies the inferred observation and the scope of the correction.
 
-## 6. Path placeholders and checksums (v1.1.0)
+### 6. Path placeholders and checksums (v1.1.0)
 
 Release v1.1.0 replaces the author's home-directory prefix with `<home>`, the same prefix in
 munged session-directory names with `-<home>-`, the host name with `<host>`, and the user name
@@ -316,7 +392,7 @@ and `moodle-ledger/trials.jsonl`. Consequences:
   test the running user's home directory (`os.homedir()`) instead of a literal path, so the
   follow-up-comparison source pins for those two files no longer match.
 
-## 7. Path placeholders and checksums (v1.2.0)
+### 7. Path placeholders and checksums (v1.2.0)
 
 Release v1.2.0 applies the v1.1.0 replacements to the new files: `followups-2026-11/`,
 `scripts/counts/single_set.py` and `results/counts-single-set.*`. The script is
